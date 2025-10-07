@@ -1,0 +1,1553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Query Processing in DBMS - Building on SQL Joins</title>
+    <style>
+        :root {
+            --primary-color: #2c3e50;
+            --secondary-color: #3498db;
+            --accent-color: #e74c3c;
+            --light-color: #ecf0f1;
+            --dark-color: #34495e;
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #87CEEB 0%, #FDD835 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        
+        .presentation {
+            max-width: 1200px;
+            width: 100%;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        
+        .slide {
+            display: none;
+            padding: 50px;
+            min-height: 700px;
+        }
+        
+        .slide.active {
+            display: block;
+            animation: fadeIn 0.5s;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        h1 {
+            color: #1E88E5;
+            font-size: 2.5em;
+            margin-bottom: 20px;
+            border-bottom: 4px solid #FDD835;
+            padding-bottom: 15px;
+        }
+        
+        h2 {
+            color: #F9A825;
+            font-size: 1.8em;
+            margin: 25px 0 15px 0;
+        }
+        
+        h3 {
+            color: #0277BD;
+            font-size: 1.3em;
+            margin: 20px 0 10px 0;
+        }
+        
+        .subtitle {
+            color: #555;
+            font-size: 1.2em;
+            margin-bottom: 25px;
+        }
+        
+        pre {
+            background: #263238;
+            color: #f8f8f2;
+            padding: 15px;
+            border-radius: 8px;
+            overflow-x: auto;
+            margin: 15px 0;
+            border-left: 4px solid #1E88E5;
+            font-size: 0.9em;
+        }
+        
+        code {
+            font-family: 'Courier New', monospace;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+            font-size: 0.9em;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        
+        th {
+            background: linear-gradient(135deg, #1E88E5 0%, #0277BD 100%);
+            color: white;
+            padding: 12px;
+            text-align: left;
+        }
+        
+        td {
+            padding: 10px 12px;
+            border-bottom: 1px solid #ddd;
+        }
+        
+        tr:hover {
+            background: #FFF9C4;
+        }
+        
+        .info-box, .warning-box, .success-box, .highlight-box {
+            padding: 15px;
+            margin: 15px 0;
+            border-radius: 8px;
+            border-left: 4px solid;
+        }
+        
+        .info-box {
+            background: #E1F5FE;
+            border-color: #1E88E5;
+        }
+        
+        .warning-box {
+            background: #FFF9C4;
+            border-color: #F9A825;
+        }
+        
+        .success-box {
+            background: #E8F5E9;
+            border-color: #66BB6A;
+        }
+        
+        .highlight-box {
+            background: #FFFDE7;
+            border-color: #FDD835;
+        }
+        
+        .controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px 50px;
+            background: linear-gradient(90deg, #E1F5FE 0%, #FFF9C4 100%);
+            border-top: 2px solid #1E88E5;
+        }
+        
+        button {
+            background: linear-gradient(135deg, #1E88E5 0%, #0277BD 100%);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1em;
+            font-weight: 600;
+            transition: all 0.3s;
+            box-shadow: 0 4px 12px rgba(30, 136, 229, 0.3);
+        }
+        
+        button:hover {
+            background: linear-gradient(135deg, #FDD835 0%, #F9A825 100%);
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(253, 216, 53, 0.4);
+        }
+        
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+        
+        .slide-counter {
+            color: #0277BD;
+            font-weight: 600;
+            font-size: 1.1em;
+        }
+        
+        ul, ol {
+            margin: 15px 0 15px 25px;
+            line-height: 1.8;
+        }
+        
+        li {
+            margin: 8px 0;
+        }
+        
+        .join-badge {
+            display: inline-block;
+            background: linear-gradient(135deg, #1E88E5 0%, #0277BD 100%);
+            color: white;
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 0.85em;
+            margin: 3px;
+            box-shadow: 0 2px 6px rgba(30, 136, 229, 0.3);
+        }
+        
+        .red-bg { 
+            background: #FFCDD2;
+            font-weight: bold;
+        }
+
+        p {
+            line-height: 1.6;
+            margin: 10px 0;
+        }
+
+        strong {
+            color: #0277BD;
+        }
+        
+        .sqliteonline-link {
+            display: inline-block;
+            background: linear-gradient(135deg, #1E88E5 0%, #0277BD 100%);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 5px;
+            text-decoration: none;
+            margin: 10px 0;
+            font-weight: bold;
+            transition: all 0.3s;
+            box-shadow: 0 4px 12px rgba(30, 136, 229, 0.3);
+        }
+        
+        .sqliteonline-link:hover {
+            background: linear-gradient(135deg, #FDD835 0%, #F9A825 100%);
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(253, 216, 53, 0.4);
+        }
+    </style>
+</head>
+<body>
+    <div class="presentation">
+        
+        <!-- SLIDE 1 -->
+        <div class="slide active">
+            <h1>Query Processing in DBMS</h1>
+            <p class="subtitle">Understanding How Databases Execute Your Queries</p>
+            <div class="info-box">
+                <h3>Building on Last Week's SQL Joins</h3>
+                <p>Last week we learned <strong>how to write</strong> SQL joins. Today we'll learn <strong>how databases execute</strong> those joins!</p>
+            </div>
+            <div class="success-box">
+                <h3>What You'll Learn Today</h3>
+                <ul>
+                    <li>The <strong>4 phases</strong> of query processing</li>
+                    <li>How queries are <strong>optimized</strong> and executed</li>
+                    <li>Different <strong>join algorithms</strong> used internally</li>
+                    <li>How to write <strong>optimization-friendly</strong> queries</li>
+                </ul>
+            </div>
+            <h2>Connection to Last Week:</h2>
+            <p>When you write: <code>SELECT * FROM employees JOIN departments ON ...</code></p>
+            <p>The database must decide <strong>how</strong> to execute that join efficiently!</p>
+        </div>
+
+        <!-- SLIDE 2 -->
+        <div class="slide">
+            <h1>Quick Recap: SQL Joins</h1>
+            <p class="subtitle">From Last Week's Lesson</p>
+            
+            <div class="highlight-box">
+                <h3>Our Database Schema</h3>
+                <ul>
+                    <li><strong>employees</strong> - emp_id, emp_name, dept_id, salary</li>
+                    <li><strong>departments</strong> - dept_id, dept_name, location</li>
+                    <li><strong>projects</strong> - project_id, project_name, emp_id, budget</li>
+                </ul>
+            </div>
+            
+            <h3>Key Join Types We Learned:</h3>
+            <div style="margin-top: 15px;">
+                <span class="join-badge">INNER JOIN</span>
+                <span class="join-badge">LEFT JOIN</span>
+                <span class="join-badge">RIGHT JOIN</span>
+                <span class="join-badge">FULL OUTER JOIN</span>
+                <span class="join-badge">CROSS JOIN</span>
+            </div>
+            
+            <div class="info-box">
+                <h3>Example Query from Last Week:</h3>
+                <pre><code>SELECT e.emp_name, d.dept_name, p.project_name
+FROM employees e
+INNER JOIN departments d ON e.dept_id = d.dept_id
+INNER JOIN projects p ON e.emp_id = p.emp_id;</code></pre>
+                <p><strong>Today's Question:</strong> How does the database actually execute this?</p>
+            </div>
+        </div>
+
+        <!-- SLIDE 3 -->
+        <div class="slide">
+            <h1>Today's Learning Objectives</h1>
+            <div class="success-box">
+                <h3>By the end of this session, you will:</h3>
+                <ul>
+                    <li>Understand the <strong>4 phases</strong> of query processing</li>
+                    <li>Learn how queries are translated from <strong>SQL to execution plans</strong></li>
+                    <li>Understand <strong>query optimization</strong> techniques</li>
+                    <li>Learn about <strong>cost estimation</strong> and statistics</li>
+                    <li>See how <strong>joins are executed</strong> internally</li>
+                    <li>Apply optimization concepts to <strong>write better queries</strong></li>
+                </ul>
+            </div>
+            
+            <div class="info-box">
+                <h3>Real-World Impact:</h3>
+                <p>The same query can take <strong>1 second or 10 minutes</strong> depending on how it's executed!</p>
+            </div>
+        </div>
+
+        <!-- SLIDE 4 -->
+        <div class="slide">
+            <h1>The Big Picture: Query Processing</h1>
+            <h2>From SQL Query to Results:</h2>
+            
+            <div style="text-align: center; margin: 30px 0; font-size: 1.2em;">
+                <div style="background: #E1F5FE; padding: 15px; margin: 10px; border-radius: 8px;">
+                    <strong>Your SQL Query</strong>
+                </div>
+                <div style="margin: 10px;">↓</div>
+                <div style="background: #E1F5FE; padding: 15px; margin: 10px; border-radius: 8px;">
+                    <strong>Parsing</strong><br>
+                    <small>Syntax & semantic checking</small>
+                </div>
+                <div style="margin: 10px;">↓</div>
+                <div style="background: #E1F5FE; padding: 15px; margin: 10px; border-radius: 8px;">
+                    <strong>Optimization</strong><br>
+                    <small>Find best execution plan</small>
+                </div>
+                <div style="margin: 10px;">↓</div>
+                <div style="background: #E1F5FE; padding: 15px; margin: 10px; border-radius: 8px;">
+                    <strong>Code Generation</strong><br>
+                    <small>Create executable code</small>
+                </div>
+                <div style="margin: 10px;">↓</div>
+                <div style="background: #E1F5FE; padding: 15px; margin: 10px; border-radius: 8px;">
+                    <strong>Execution</strong><br>
+                    <small>Run the plan and get results</small>
+                </div>
+                <div style="margin: 10px;">↓</div>
+                <div style="background: #E8F5E9; padding: 15px; margin: 10px; border-radius: 8px;">
+                    <strong>Results!</strong>
+                </div>
+            </div>
+            
+            <div class="highlight-box">
+                <p>Each phase has a specific job to ensure <strong>efficient execution</strong> of your query.</p>
+            </div>
+        </div>
+
+        <!-- SLIDE 5 -->
+        <div class="slide">
+            <h1>What is Query Processing?</h1>
+            <div class="info-box">
+                <h3>Definition:</h3>
+                <p>Query processing is the set of activities involved in <strong>extracting data from a database</strong>.</p>
+            </div>
+            
+            <h3>Key Points:</h3>
+            <ul>
+                <li>SQL is <strong>non-procedural</strong> (you say WHAT you want, not HOW to get it)</li>
+                <li>The DBMS decides <strong>HOW</strong> to execute your query</li>
+                <li><strong>Multiple ways</strong> exist to execute the same query</li>
+                <li>Query processing finds the <strong>most efficient way</strong></li>
+            </ul>
+            
+            <div class="warning-box">
+                <h3>Example Scenario:</h3>
+                <p>Consider this query from last week:</p>
+                <pre><code>SELECT e.emp_name, d.dept_name
+FROM employees e
+JOIN departments d ON e.dept_id = d.dept_id;</code></pre>
+                <p>The database could:</p>
+                <ul>
+                    <li>Scan employees first, then departments</li>
+                    <li>Scan departments first, then employees</li>
+                    <li>Use indexes if available</li>
+                    <li>Use different join algorithms</li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- SLIDE 6 -->
+        <div class="slide">
+            <h1>Phase 1: Parsing</h1>
+            <h2>Translating SQL into Internal Representation</h2>
+            
+            <div class="info-box">
+                <h3>The Parser's Job:</h3>
+                <ul>
+                    <li>Checks SQL <strong>syntax</strong> (is the query grammatically correct?)</li>
+                    <li>Translates SQL into <strong>internal representation</strong> (query tree)</li>
+                    <li>Identifies keywords, table names, column names, operators</li>
+                    <li>Returns errors if syntax is incorrect</li>
+                </ul>
+            </div>
+            
+            <h3>Example - Parsing Process:</h3>
+            <pre><code>SELECT name, salary 
+FROM employees 
+WHERE department = 'IT' AND salary > 50000;</code></pre>
+            
+            <div class="highlight-box">
+                <p><strong>Parser Actions:</strong></p>
+                <ol>
+                    <li>✓ Checks SELECT, FROM, WHERE syntax</li>
+                    <li>✓ Identifies table: employees</li>
+                    <li>✓ Identifies columns: name, salary, department</li>
+                    <li>✓ Identifies conditions: department = 'IT' AND salary > 50000</li>
+                    <li>Creates internal representation (query tree)</li>
+                </ol>
+            </div>
+        </div>
+
+        <!-- SLIDE 7 -->
+        <div class="slide">
+            <h1>Query Tree Example</h1>
+            <h2>Visual Representation of Parsed Query</h2>
+            
+            <div style="text-align: center; margin: 30px 0;">
+                <div style="background: #E1F5FE; padding: 15px; margin: 10px; border-radius: 8px; display: inline-block;">
+                    <strong>SELECT</strong><br>
+                    (name, salary)
+                </div>
+                <div style="margin: 10px;">↓</div>
+                <div style="background: #E1F5FE; padding: 15px; margin: 10px; border-radius: 8px; display: inline-block;">
+                    <strong>WHERE</strong><br>
+                    (AND)
+                </div>
+                <div style="margin: 10px;">↓</div>
+                <div style="display: flex; justify-content: center;">
+                    <div style="background: #FFF9C4; padding: 15px; margin: 10px; border-radius: 8px;">
+                        dept='IT'
+                    </div>
+                    <div style="background: #FFF9C4; padding: 15px; margin: 10px; border-radius: 8px;">
+                        salary>50000
+                    </div>
+                </div>
+                <div style="margin: 10px;">↓</div>
+                <div style="background: #E1F5FE; padding: 15px; margin: 10px; border-radius: 8px; display: inline-block;">
+                    <strong>FROM</strong><br>
+                    (employees)
+                </div>
+            </div>
+            
+            <div class="info-box">
+                <p>This tree structure helps the optimizer understand the <strong>query structure</strong> and relationships.</p>
+            </div>
+            
+            <div class="sql-example">
+                <h4>SQLiteOnline Example: Try This Query</h4>
+                <pre><code>-- Create sample table
+CREATE TABLE employees (
+    emp_id INTEGER PRIMARY KEY,
+    name TEXT,
+    department TEXT,
+    salary INTEGER
+);
+
+-- Insert sample data
+INSERT INTO employees VALUES 
+(1, 'Alice', 'IT', 75000),
+(2, 'Bob', 'HR', 55000),
+(3, 'Charlie', 'IT', 80000),
+(4, 'Diana', 'Finance', 45000);
+
+-- Run the query
+SELECT name, salary 
+FROM employees 
+WHERE department = 'IT' AND salary > 50000;</code></pre>
+                <a href="https://sqliteonline.com/" target="_blank" class="sqliteonline-link">Try on SQLiteOnline</a>
+            </div>
+        </div>
+
+        <!-- SLIDE 8 -->
+        <div class="slide">
+            <h1>Phase 2: Query Optimization</h1>
+            <h2>Finding the Best Execution Strategy</h2>
+            
+            <div class="info-box">
+                <h3>The Optimizer's Mission:</h3>
+                <ul>
+                    <li>Receive the parsed query (query tree)</li>
+                    <li>Generate <strong>multiple possible execution plans</strong></li>
+                    <li>Estimate the <strong>cost</strong> of each plan</li>
+                    <li>Select the plan with <strong>lowest estimated cost</strong></li>
+                </ul>
+            </div>
+            
+            <div class="warning-box">
+                <h3>Key Insight:</h3>
+                <p><strong>Many different ways</strong> to execute the same query with <strong>vastly different costs</strong>!</p>
+            </div>
+            
+            <h3>Example: Multiple Execution Plans</h3>
+            <pre><code>SELECT * 
+FROM students S, enrollments E, courses C
+WHERE S.student_id = E.student_id 
+  AND E.course_id = C.course_id
+  AND S.age > 20;</code></pre>
+            
+            <p><strong>Possible execution orders:</strong></p>
+            <ol>
+                <li>Join students with enrollments first, then with courses</li>
+                <li>Join enrollments with courses first, then with students</li>
+                <li>Filter students by age first, then join</li>
+                <li>Use indexes vs. full table scans</li>
+            </ol>
+        </div>
+
+        <!-- SLIDE 9 -->
+        <div class="slide">
+            <h1>Cost-Based Optimization</h1>
+            <h2>How the Optimizer Chooses</h2>
+            
+            <div class="info-box">
+                <h3>How Optimizer Chooses:</h3>
+                <ol>
+                    <li><strong>Estimate Cost</strong> for each plan based on:
+                        <ul>
+                            <li>Number of <strong>disk I/O operations</strong></li>
+                            <li><strong>CPU processing</strong> time</li>
+                            <li><strong>Memory usage</strong></li>
+                            <li>Network transfer (in distributed databases)</li>
+                        </ul>
+                    </li>
+                    <li><strong>Select Lowest Cost Plan</strong></li>
+                </ol>
+            </div>
+            
+            <div class="highlight-box">
+                <p><strong>Important:</strong> Cost is <strong>estimated</strong>, not actual (prediction based on statistics)</p>
+            </div>
+            
+            <h3>What Optimizer Considers:</h3>
+            <ul>
+                <li>Cardinality (number of rows) in each table</li>
+                <li>Selectivity of WHERE conditions</li>
+                <li>Available indexes</li>
+                <li>Join order and join algorithms</li>
+                <li>Sort requirements</li>
+                <li>Available memory</li>
+            </ul>
+        </div>
+
+        <!-- SLIDE 10 -->
+        <div class="slide">
+            <h1>The System Catalog</h1>
+            <h2>Critical Metadata for Optimization</h2>
+            
+            <div class="info-box">
+                <h3>Relation-Level Statistics:</h3>
+                <ul>
+                    <li>Number of rows (cardinality) in each table</li>
+                    <li>Number of pages/blocks each table occupies</li>
+                    <li>Primary keys and foreign keys</li>
+                </ul>
+            </div>
+            
+            <div class="info-box">
+                <h3>Index Statistics:</h3>
+                <ul>
+                    <li>Which columns have indexes</li>
+                    <li>Number of distinct values in indexed columns</li>
+                    <li>Number of pages in each index</li>
+                </ul>
+            </div>
+            
+            <div class="info-box">
+                <h3>Column Statistics:</h3>
+                <ul>
+                    <li>Data type and domain</li>
+                    <li>Minimum and maximum values</li>
+                    <li>Distribution of values (histograms)</li>
+                </ul>
+            </div>
+            
+            <div class="highlight-box">
+                <h3>Example: For employees table (10,000 rows)</h3>
+                <pre style="background: #FFFDE7; color: #333;">Table: employees
+- Cardinality: 10,000 rows
+- Size: 500 pages (blocks)
+- Columns: emp_id, name, department, salary, age
+- Indexes: 
+  * PRIMARY KEY on emp_id (100 pages)
+  * INDEX on department (50 pages, 5 distinct values)
+  * INDEX on salary (80 pages, 8000 distinct values)</pre>
+            </div>
+        </div>
+
+        <!-- SLIDE 11 -->
+        <div class="slide">
+            <h1>Selectivity Estimation</h1>
+            <h2>How Many Rows Will Match?</h2>
+            
+            <div class="info-box">
+                <h3>Example Query:</h3>
+                <pre><code>SELECT * FROM employees WHERE department = 'IT';</code></pre>
+            </div>
+            
+            <h3>Catalog tells us:</h3>
+            <ul>
+                <li>Total rows: 10,000</li>
+                <li>Distinct departments: 5</li>
+                <li>Assumption: Uniform distribution</li>
+            </ul>
+            
+            <div class="success-box">
+                <h3>Estimated selectivity:</h3>
+                <p>10,000 / 5 = <strong>2,000 rows</strong></p>
+            </div>
+            
+            <p>This estimate guides the execution plan!</p>
+            
+            <div class="sql-example">
+                <h4>SQLiteOnline Example: Selectivity Estimation</h4>
+                <pre><code>-- Create sample table with known distribution
+CREATE TABLE employees (
+    emp_id INTEGER PRIMARY KEY,
+    name TEXT,
+    department TEXT,
+    salary INTEGER
+);
+
+-- Insert data with known distribution
+INSERT INTO employees VALUES 
+(1, 'Alice', 'IT', 75000),
+(2, 'Bob', 'HR', 55000),
+(3, 'Charlie', 'IT', 80000),
+(4, 'Diana', 'Finance', 45000),
+(5, 'Eve', 'IT', 70000),
+(6, 'Frank', 'HR', 60000),
+(7, 'Grace', 'Finance', 50000),
+(8, 'Henry', 'IT', 85000);
+
+-- Check selectivity of department = 'IT'
+SELECT COUNT(*) FROM employees WHERE department = 'IT';
+-- Should return 4 out of 8 (50% selectivity)</code></pre>
+                <a href="https://sqliteonline.com/" target="_blank" class="sqliteonline-link">Try on SQLiteOnline</a>
+            </div>
+        </div>
+
+        <!-- SLIDE 12 -->
+        <div class="slide">
+            <h1>Join Order Matters!</h1>
+            <h2>Connecting to Last Week's Joins</h2>
+            
+            <div class="info-box">
+                <h3>Given: <code>students ⋈ enrollments ⋈ courses</code></h3>
+            </div>
+            
+            <h3>Option 1: <code>(students ⋈ enrollments) ⋈ courses</code></h3>
+            <p>- If many students, few enrollments: Could be expensive</p>
+            
+            <h3>Option 2: <code>students ⋈ (enrollments ⋈ courses)</code></h3>
+            <p>- If few enrollments, many courses: Could be cheaper</p>
+            
+            <h3>Option 3: <code>Filter first, then join</code></h3>
+            <p>- If WHERE clause very selective: Usually best</p>
+            
+            <div class="warning-box">
+                <p>Optimizer calculates costs for each option!</p>
+            </div>
+            
+            <div class="sql-example">
+                <h4>SQLiteOnline Example: Join Order Impact</h4>
+                <pre><code>-- Create sample data with different sizes
+CREATE TABLE students AS
+SELECT rowid as student_id, 'Student' || rowid as name
+FROM (WITH RECURSIVE seq(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM seq LIMIT 100)
+      SELECT x FROM seq);
+
+CREATE TABLE courses AS
+SELECT rowid as course_id, 'Course' || rowid as name
+FROM (WITH RECURSIVE seq(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM seq LIMIT 10)
+      SELECT x FROM seq);
+
+CREATE TABLE enrollments AS
+SELECT 
+    rowid as enrollment_id,
+    (abs(random()) % 100) + 1 as student_id,
+    (abs(random()) % 10) + 1 as course_id
+FROM (WITH RECURSIVE seq(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM seq LIMIT 1000)
+      SELECT x FROM seq);
+
+-- Try different join orders
+EXPLAIN QUERY PLAN
+SELECT * FROM students s
+JOIN enrollments e ON s.student_id = e.student_id
+JOIN courses c ON e.course_id = c.course_id;</code></pre>
+                <a href="https://sqliteonline.com/" target="_blank" class="sqliteonline-link">Try on SQLiteOnline</a>
+            </div>
+        </div>
+
+        <!-- SLIDE 13 -->
+        <div class="slide">
+            <h1>Join Algorithms</h1>
+            <h2>How Joins Are Actually Executed</h2>
+            
+            <div class="info-box">
+                <h3>Three Main Join Algorithms:</h3>
+            </div>
+            
+            <h3>1. Nested Loop Join</h3>
+            <ul>
+                <li>Simple but can be slow</li>
+                <li>Good for small tables</li>
+                <li>For each row in outer table, scan inner table</li>
+            </ul>
+            
+            <h3>2. Sort-Merge Join</h3>
+            <ul>
+                <li>Sort both tables, then merge</li>
+                <li>Good for large tables</li>
+                <li>Efficient when data is already sorted</li>
+            </ul>
+            
+            <h3>3. Hash Join</h3>
+            <ul>
+                <li>Build hash table on one relation</li>
+                <li>Probe with other relation</li>
+                <li>Very efficient for equi-joins</li>
+            </ul>
+            
+            <div class="highlight-box">
+                <p>Optimizer chooses based on <strong>table sizes</strong> and <strong>available memory</strong>!</p>
+            </div>
+        </div>
+
+        <!-- SLIDE 14 -->
+        <div class="slide">
+            <h1>Example: Nested Loop Join Cost</h1>
+            <h2>Understanding Join Performance</h2>
+            
+            <div class="info-box">
+                <h3>Query:</h3>
+                <pre><code>SELECT * FROM R, S WHERE R.id = S.id</code></pre>
+            </div>
+            
+            <h3>Tables:</h3>
+            <ul>
+                <li>R: 100 pages, 1000 rows</li>
+                <li>S: 500 pages, 10000 rows</li>
+            </ul>
+            
+            <h3>Nested Loop (R outer, S inner):</h3>
+            <ul>
+                <li>Read R: 100 I/Os</li>
+                <li>For each row in R, scan S: 1000 × 500 = 500,000 I/Os</li>
+                <li><strong>Total: 500,100 I/Os</strong> ❌ Very expensive!</li>
+            </ul>
+            
+            <h3>With Index on S.id:</h3>
+            <ul>
+                <li>Read R: 100 I/Os</li>
+                <li>For each row in R, index lookup: 1000 × 3 = 3,000 I/Os</li>
+                <li><strong>Total: 3,100 I/Os</strong> ✓ Much better!</li>
+            </ul>
+            
+            <div class="warning-box">
+                <p>Indexes can dramatically improve join performance!</p>
+            </div>
+        </div>
+
+        <!-- SLIDE 15 -->
+        <div class="slide">
+            <h1>Access Path Selection</h1>
+            <h2>How to Read Data from Tables</h2>
+            
+            <div class="info-box">
+                <h3>Full Table Scan:</h3>
+                <ul>
+                    <li>Read every page of the table</li>
+                    <li>Used when: No index, or need most rows anyway</li>
+                </ul>
+            </div>
+            
+            <div class="info-box">
+                <h3>Index Scan:</h3>
+                <ul>
+                    <li>Use B-tree or hash index to find specific rows</li>
+                    <li>Used when: Have index and query is selective</li>
+                </ul>
+            </div>
+            
+            <div class="highlight-box">
+                <h3>Optimizer decides:</h3>
+                <p>Index vs. scan based on selectivity</p>
+                <ul>
+                    <li>High selectivity (few rows) → Use index</li>
+                    <li>Low selectivity (many rows) → Full scan may be faster</li>
+                </ul>
+            </div>
+            
+            <div class="sql-example">
+                <h4>SQLiteOnline Example: Index Impact</h4>
+                <pre><code>-- Create tables with and without indexes
+CREATE TABLE table_r (
+    id INTEGER PRIMARY KEY,
+    data TEXT
+);
+
+CREATE TABLE table_s (
+    id INTEGER,
+    data TEXT
+);
+
+-- Insert sample data
+INSERT INTO table_r VALUES 
+(1, 'R1'), (2, 'R2'), (3, 'R3'), (4, 'R4'), (5, 'R5');
+
+INSERT INTO table_s VALUES 
+(1, 'S1'), (2, 'S2'), (3, 'S3'), (4, 'S4'), (5, 'S5');
+
+-- Try join without index
+EXPLAIN QUERY PLAN
+SELECT * FROM table_r r JOIN table_s s ON r.id = s.id;
+
+-- Create index and try again
+CREATE INDEX idx_s_id ON table_s(id);
+EXPLAIN QUERY PLAN
+SELECT * FROM table_r r JOIN table_s s ON r.id = s.id;</code></pre>
+                <a href="https://sqliteonline.com/" target="_blank" class="sqliteonline-link">Try on SQLiteOnline</a>
+            </div>
+        </div>
+
+        <!-- SLIDE 16 -->
+        <div class="slide">
+            <h1>Class Discussion</h1>
+            <h2>Index Scan vs Full Table Scan</h2>
+            
+            <div class="info-box">
+                <h3>Question:</h3>
+                <p>Given this query:</p>
+                <pre><code>SELECT * FROM employees WHERE age > 25;</code></pre>
+            </div>
+            
+            <h3>Scenario:</h3>
+            <ul>
+                <li>employees table: 10,000 rows</li>
+                <li>9,500 employees are older than 25</li>
+                <li>Index exists on age column</li>
+            </ul>
+            
+            <div class="highlight-box">
+                <h3>Which is better: Index scan or full table scan? Why?</h3>
+            </div>
+            
+            <div class="warning-box">
+                <p><strong>Take 2 minutes to think, then we'll discuss</strong></p>
+            </div>
+            
+            <div class="sql-example">
+                <h4>SQLiteOnline Example: Test the Scenario</h4>
+                <pre><code>-- Create table with index
+CREATE TABLE employees (
+    id INTEGER PRIMARY KEY,
+    name TEXT,
+    age INTEGER
+);
+
+CREATE INDEX idx_age ON employees(age);
+
+-- Insert data where most employees are > 25
+INSERT INTO employees VALUES 
+(1, 'Alice', 30),
+(2, 'Bob', 28),
+(3, 'Charlie', 35),
+(4, 'Diana', 22),  -- Only one under 25
+(5, 'Eve', 40),
+(6, 'Frank', 32);
+
+-- Check which plan is chosen
+EXPLAIN QUERY PLAN
+SELECT * FROM employees WHERE age > 25;</code></pre>
+                <a href="https://sqliteonline.com/" target="_blank" class="sqliteonline-link">Try on SQLiteOnline</a>
+            </div>
+        </div>
+
+        <!-- SLIDE 17 -->
+        <div class="slide">
+            <h1>Common Heuristic Rules</h1>
+            <h2>Rules Optimizers Apply</h2>
+            
+            <div class="success-box">
+                <h3>1. Selection Pushdown:</h3>
+                <p>Apply WHERE filters as early as possible</p>
+            </div>
+            
+            <div class="success-box">
+                <h3>2. Projection Pushdown:</h3>
+                <p>Select only needed columns early</p>
+            </div>
+            
+            <div class="success-box">
+                <h3>3. Join Ordering:</h3>
+                <p>Small result tables first</p>
+            </div>
+            
+            <div class="success-box">
+                <h3>4. Avoid Cartesian Products:</h3>
+                <p>Always use join conditions</p>
+            </div>
+            
+            <div class="success-box">
+                <h3>5. Use Indexes:</h3>
+                <p>When available and selective</p>
+            </div>
+            
+            <div class="info-box">
+                <p>These rules reduce <strong>intermediate result sizes</strong>!</p>
+            </div>
+        </div>
+
+        <!-- SLIDE 18 -->
+        <div class="slide">
+            <h1>Example: Selection Pushdown</h1>
+            <h2>Optimizing Query Execution</h2>
+            
+            <div class="info-box">
+                <h3>Before Optimization:</h3>
+                <pre><code>SELECT name FROM 
+(SELECT * FROM employees) AS E
+WHERE E.department = 'IT';</code></pre>
+            </div>
+            
+            <div class="info-box">
+                <h3>After Optimization:</h3>
+                <pre><code>SELECT name FROM employees 
+WHERE department = 'IT';</code></pre>
+            </div>
+            
+            <div class="highlight-box">
+                <p>Filter first (department = 'IT'), then project (name) → <strong>Fewer rows processed</strong>!</p>
+            </div>
+            
+            <div class="sql-example">
+                <h4>SQLiteOnline Example: Selection Pushdown</h4>
+                <pre><code>-- Create sample table
+CREATE TABLE employees (
+    emp_id INTEGER PRIMARY KEY,
+    name TEXT,
+    department TEXT,
+    salary INTEGER
+);
+
+-- Insert sample data
+INSERT INTO employees VALUES 
+(1, 'Alice', 'IT', 75000),
+(2, 'Bob', 'HR', 55000),
+(3, 'Charlie', 'IT', 80000),
+(4, 'Diana', 'Finance', 45000);
+
+-- Compare these two queries (they should have the same execution plan)
+EXPLAIN QUERY PLAN
+SELECT name FROM (SELECT * FROM employees) AS E WHERE E.department = 'IT';
+
+EXPLAIN QUERY PLAN
+SELECT name FROM employees WHERE department = 'IT';</code></pre>
+                <a href="https://sqliteonline.com/" target="_blank" class="sqliteonline-link">Try on SQLiteOnline</a>
+            </div>
+        </div>
+
+        <!-- SLIDE 19 -->
+        <div class="slide">
+            <h1>Phase 3: Code Generation</h1>
+            <h2>Converting Execution Plan to Machine Code</h2>
+            
+            <div class="info-box">
+                <h3>Code Generator's Job:</h3>
+                <ul>
+                    <li>Takes the optimized execution plan</li>
+                    <li>Converts it into <strong>executable machine code</strong> or bytecode</li>
+                    <li>Creates necessary data structures</li>
+                    <li>May store the code for future use (prepared statements)</li>
+                </ul>
+            </div>
+            
+            <div class="highlight-box">
+                <p><strong>Think of it like:</strong> Compiling your program into an executable</p>
+            </div>
+            
+            <h3>Execution Plan Components:</h3>
+            <ul>
+                <li>Sequence of low-level operations (relational algebra)</li>
+                <li>Access methods for each table (scan/index)</li>
+                <li>Join algorithms to use</li>
+                <li>Memory allocation for buffers</li>
+                <li>Sort operations if needed</li>
+            </ul>
+        </div>
+
+        <!-- SLIDE 20 -->
+        <div class="slide">
+            <h1>Phase 4: Execution</h1>
+            <h2>Running the Plan and Getting Results</h2>
+            
+            <div class="info-box">
+                <h3>Execution Engine's Job:</h3>
+                <ul>
+                    <li>Take the generated code</li>
+                    <li>Execute operations in planned order</li>
+                    <li>Access storage (read pages from disk)</li>
+                    <li>Perform joins, sorts, aggregations</li>
+                    <li>Return results to user</li>
+                </ul>
+            </div>
+            
+            <div class="highlight-box">
+                <p><strong>This is where the actual work happens!</strong></p>
+            </div>
+            
+            <h3>Execution Example:</h3>
+            <pre><code>SELECT name FROM employees WHERE salary > 50000 ORDER BY name;</code></pre>
+            
+            <h3>Execution Steps:</h3>
+            <ol>
+                <li><strong>Scan:</strong> Read employees table (or use index on salary)</li>
+                <li><strong>Filter:</strong> Keep only rows where salary > 50000</li>
+                <li><strong>Project:</strong> Extract only the name column</li>
+                <li><strong>Sort:</strong> Order results by name</li>
+                <li><strong>Return:</strong> Send results to user</li>
+            </ol>
+        </div>
+
+        <!-- SLIDE 21 -->
+        <div class="slide">
+            <h1>Pipeline vs Materialization</h1>
+            <h2>Two Execution Models</h2>
+            
+            <div class="info-box">
+                <h3>Materialization:</h3>
+                <ul>
+                    <li>Each operation completes fully</li>
+                    <li>Results stored in temporary table</li>
+                    <li>Next operation reads temp table</li>
+                    <li>Requires more storage</li>
+                </ul>
+            </div>
+            
+            <div class="info-box">
+                <h3>Pipelining:</h3>
+                <ul>
+                    <li>Operators pass results directly to next operator</li>
+                    <li>No temp tables needed</li>
+                    <li>More memory efficient</li>
+                    <li>Faster for large results</li>
+                </ul>
+            </div>
+            
+            <div class="highlight-box">
+                <p><strong>Modern DBMS:</strong> Use pipelining when possible</p>
+            </div>
+        </div>
+
+        <!-- SLIDE 22 -->
+        <div class="slide">
+            <h1>Practical Example - Complete Process</h1>
+            <h2>From SQL Query to Results</h2>
+            
+            <div class="info-box">
+                <h3>Query:</h3>
+                <pre><code>SELECT C.course_name, COUNT(E.student_id)
+FROM courses C
+JOIN enrollments E ON C.course_id = E.course_id
+WHERE C.department = 'CS'
+GROUP BY C.course_name;</code></pre>
+            </div>
+            
+            <h3>Phase 1 - Parsing:</h3>
+            <ul>
+                <li>✓ Syntax valid</li>
+                <li>✓ Tables exist: courses, enrollments</li>
+                <li>✓ Columns exist and types compatible</li>
+                <li>Creates query tree</li>
+            </ul>
+            
+            <h3>Phase 2 - Optimization:</h3>
+            <ul>
+                <li>Statistics: courses (100 rows), enrollments (5000 rows)</li>
+                <li>CS courses: ~20 rows (20% selectivity)</li>
+                <li>Plan: Filter courses first (dept='CS'), then hash join, then aggregate</li>
+                <li>Estimated cost: 150 I/Os</li>
+            </ul>
+            
+            <h3>Phase 3 - Code Generation:</h3>
+            <ul>
+                <li>Generate code for: index scan on courses, hash join, aggregation</li>
+            </ul>
+            
+            <h3>Phase 4 - Execution:</h3>
+            <ul>
+                <li>Read 20 CS courses using index</li>
+                <li>Build hash table on course_id</li>
+                <li>Probe with enrollments</li>
+                <li>Count students per course</li>
+                <li>Return results</li>
+            </ul>
+        </div>
+
+        <!-- SLIDE 23 -->
+        <div class="slide">
+            <h1>Monitoring Query Performance</h1>
+            <h2>Tools to See Query Plans</h2>
+            
+            <div class="info-box">
+                <h3>SQL Server:</h3>
+                <pre><code>SET SHOWPLAN_ALL ON;
+SELECT * FROM employees WHERE dept='IT';</code></pre>
+            </div>
+            
+            <div class="info-box">
+                <h3>MySQL:</h3>
+                <pre><code>EXPLAIN SELECT * FROM employees WHERE dept='IT';</code></pre>
+            </div>
+            
+            <div class="info-box">
+                <h3>PostgreSQL:</h3>
+                <pre><code>EXPLAIN ANALYZE SELECT * FROM employees WHERE dept='IT';</code></pre>
+            </div>
+            
+            <div class="highlight-box">
+                <p>These show you the <strong>execution plan</strong> the optimizer chose!</p>
+            </div>
+            
+            <div class="sql-example">
+                <h4>SQLiteOnline Example: EXPLAIN</h4>
+                <pre><code>-- Create sample table
+CREATE TABLE employees (
+    emp_id INTEGER PRIMARY KEY,
+    name TEXT,
+    department TEXT,
+    salary INTEGER
+);
+
+-- Insert sample data
+INSERT INTO employees VALUES 
+(1, 'Alice', 'IT', 75000),
+(2, 'Bob', 'HR', 55000),
+(3, 'Charlie', 'IT', 80000);
+
+-- Use EXPLAIN to see query plan
+EXPLAIN QUERY PLAN
+SELECT * FROM employees WHERE department = 'IT';</code></pre>
+                <a href="https://sqliteonline.com/" target="_blank" class="sqliteonline-link">Try on SQLiteOnline</a>
+            </div>
+        </div>
+
+        <!-- SLIDE 24 -->
+        <div class="slide">
+            <h1>Reading EXPLAIN Output</h1>
+            <h2>Understanding Query Execution Plans</h2>
+            
+            <div class="info-box">
+                <h3>Sample EXPLAIN Output:</h3>
+                <pre><code>QUERY PLAN
+---------------------------------------------------------
+Seq Scan on employees  (cost=0.00..180.00 rows=2000)
+  Filter: (department = 'IT'::text)</code></pre>
+            </div>
+            
+            <h3>What it tells you:</h3>
+            <ul>
+                <li><strong>Seq Scan:</strong> Full table scan (no index used)</li>
+                <li><strong>cost=0.00..180.00:</strong> Estimated startup and total cost</li>
+                <li><strong>rows=2000:</strong> Estimated 2000 rows will match</li>
+                <li><strong>Filter:</strong> WHERE condition applied</li>
+            </ul>
+            
+            <div class="warning-box">
+                <p>If cost is high, consider adding indexes!</p>
+            </div>
+            
+            <div class="sql-example">
+                <h4>SQLiteOnline Example: Compare Plans</h4>
+                <pre><code>-- Create table with and without index
+CREATE TABLE employees (
+    emp_id INTEGER PRIMARY KEY,
+    name TEXT,
+    department TEXT,
+    salary INTEGER
+);
+
+-- Insert sample data
+INSERT INTO employees VALUES 
+(1, 'Alice', 'IT', 75000),
+(2, 'Bob', 'HR', 55000),
+(3, 'Charlie', 'IT', 80000);
+
+-- Check plan without index
+EXPLAIN QUERY PLAN
+SELECT * FROM employees WHERE department = 'IT';
+
+-- Create index and check plan again
+CREATE INDEX idx_dept ON employees(department);
+EXPLAIN QUERY PLAN
+SELECT * FROM employees WHERE department = 'IT';</code></pre>
+                <a href="https://sqliteonline.com/" target="_blank" class="sqliteonline-link">Try on SQLiteOnline</a>
+            </div>
+        </div>
+
+        <!-- SLIDE 25 -->
+        <div class="slide">
+            <h1>Writing Optimization-Friendly Queries</h1>
+            <h2>Best Practices</h2>
+            
+            <div class="success-box">
+                <h3>1. Use indexes wisely</h3>
+                <p>Index columns in WHERE, JOIN, ORDER BY</p>
+            </div>
+            
+            <div class="success-box">
+                <h3>2. Be specific in SELECT</h3>
+                <p>SELECT name, age (good) vs SELECT * (bad)</p>
+            </div>
+            
+            <div class="success-box">
+                <h3>3. Filter early</h3>
+                <p>Put most selective conditions first</p>
+            </div>
+            
+            <div class="success-box">
+                <h3>4. Avoid functions on indexed columns</h3>
+                <p>WHERE salary > 50000 (good) vs WHERE salary * 2 > 100000 (bad)</p>
+            </div>
+            
+            <div class="success-box">
+                <h3>5. Use EXISTS instead of IN for large subqueries</h3>
+            </div>
+            
+            <div class="info-box">
+                <p>These practices help the optimizer choose <strong>better execution plans</strong>!</p>
+            </div>
+        </div>
+
+        <!-- SLIDE 26 -->
+        <div class="slide">
+            <h1>Common Query Performance Issues</h1>
+            <h2>Red Flags to Watch For</h2>
+            
+            <div class="warning-box">
+                <h3>❌ No indexes on join columns</h3>
+                <p>Forces expensive table scans</p>
+            </div>
+            
+            <div class="warning-box">
+                <h3>❌ Using SELECT * when only few columns needed</h3>
+                <p>Retrieves unnecessary data</p>
+            </div>
+            
+            <div class="warning-box">
+                <h3>❌ Functions in WHERE clause on indexed columns</h3>
+                <p>Prevents index usage</p>
+            </div>
+            
+            <div class="warning-box">
+                <h3>❌ Implicit type conversions</h3>
+                <p>Forces data type conversions</p>
+            </div>
+            
+            <div class="warning-box">
+                <h3>❌ Cartesian products (missing join conditions)</h3>
+                <p>Creates huge result sets</p>
+            </div>
+            
+            <div class="warning-box">
+                <h3>❌ OR conditions instead of UNION</h3>
+                <p>Can prevent optimal plan selection</p>
+            </div>
+            
+            <div class="highlight-box">
+                <p>All of these prevent optimizer from choosing <strong>efficient plans</strong>!</p>
+            </div>
+        </div>
+
+        <!-- SLIDE 27 -->
+        <div class="slide">
+            <h1>Connecting to Joins</h1>
+            <h2>How This Relates to Last Week</h2>
+            
+            <div class="info-box">
+                <h3>When you write:</h3>
+                <pre><code>SELECT * FROM students S JOIN courses C ON S.id = C.student_id;</code></pre>
+            </div>
+            
+            <h3>Behind the scenes:</h3>
+            <ol>
+                <li>Parser validates tables and columns</li>
+                <li>Optimizer considers:
+                    <ul>
+                        <li>Nested loop join?</li>
+                        <li>Hash join?</li>
+                        <li>Sort-merge join?</li>
+                        <li>Which table should be outer?</li>
+                    </ul>
+                </li>
+                <li>Statistics determine the choice</li>
+                <li>Code is generated for chosen algorithm</li>
+                <li>Join is executed using that algorithm</li>
+            </ol>
+            
+            <div class="highlight-box">
+                <p><strong>You write joins, DBMS optimizes them!</strong></p>
+            </div>
+            
+            <div class="success-box">
+                <h3>Key Insight:</h3>
+                <p>Understanding query processing helps you write better joins that the optimizer can execute efficiently!</p>
+            </div>
+        </div>
+
+        <!-- SLIDE 28 -->
+        <div class="slide">
+            <h1>Class Activity (15 minutes)</h1>
+            <h2>Exercise: Predict the Execution Plan</h2>
+            
+            <div class="info-box">
+                <h3>Given:</h3>
+                <ul>
+                    <li>students table: 5,000 rows, no indexes</li>
+                    <li>enrollments table: 50,000 rows, index on student_id</li>
+                    <li>courses table: 100 rows, index on course_id</li>
+                </ul>
+            </div>
+            
+            <div class="info-box">
+                <h3>Query:</h3>
+                <pre><code>SELECT S.name, C.course_name
+FROM students S
+JOIN enrollments E ON S.id = E.student_id
+JOIN courses C ON E.course_id = C.course_id
+WHERE C.department = 'Computer Science';</code></pre>
+            </div>
+            
+            <h3>Questions:</h3>
+            <ol>
+                <li>What join order would you choose?</li>
+                <li>Which join algorithm for each join?</li>
+                <li>Should you scan or use indexes?</li>
+            </ol>
+            
+            <div class="warning-box">
+                <p><strong>Work in pairs, then we'll discuss</strong></p>
+            </div>
+            
+            <div class="sql-example">
+                <h4>SQLiteOnline Example: Test Your Prediction</h4>
+                <pre><code>-- Create tables with different sizes
+CREATE TABLE students AS
+SELECT rowid as id, 'Student' || rowid as name
+FROM (WITH RECURSIVE seq(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM seq LIMIT 50)
+      SELECT x FROM seq);
+
+CREATE TABLE courses AS
+SELECT rowid as course_id, 'Course' || rowid as course_name, 
+       CASE WHEN rowid % 4 = 0 THEN 'Computer Science' ELSE 'Other' END as department
+FROM (WITH RECURSIVE seq(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM seq LIMIT 10)
+      SELECT x FROM seq);
+
+CREATE TABLE enrollments AS
+SELECT 
+    rowid as enrollment_id,
+    (abs(random()) % 50) + 1 as student_id,
+    (abs(random()) % 10) + 1 as course_id
+FROM (WITH RECURSIVE seq(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM seq LIMIT 100)
+      SELECT x FROM seq);
+
+-- Create indexes
+CREATE INDEX idx_enroll_student ON enrollments(student_id);
+CREATE INDEX idx_enroll_course ON enrollments(course_id);
+CREATE INDEX idx_courses_dept ON courses(department);
+
+-- Check the execution plan
+EXPLAIN QUERY PLAN
+SELECT S.name, C.course_name
+FROM students S
+JOIN enrollments E ON S.id = E.student_id
+JOIN courses C ON E.course_id = C.course_id
+WHERE C.department = 'Computer Science';</code></pre>
+                <a href="https://sqliteonline.com/" target="_blank" class="sqliteonline-link">Try on SQLiteOnline</a>
+            </div>
+        </div>
+
+        <!-- SLIDE 29 -->
+        <div class="slide">
+            <h1>Key Takeaways</h1>
+            <h2>What You Should Remember</h2>
+            
+            <div class="success-box">
+                <h3>1. Four Phases:</h3>
+                <p>Parsing → Optimization → Code Generation → Execution</p>
+            </div>
+            
+            <div class="success-box">
+                <h3>2. Multiple Plans Exist:</h3>
+                <p>Same query, different execution methods</p>
+            </div>
+            
+            <div class="success-box">
+                <h3>3. Optimizer Uses Statistics:</h3>
+                <p>Cardinality, selectivity, indexes</p>
+            </div>
+            
+            <div class="success-box">
+                <h3>4. Cost-Based Decisions:</h3>
+                <p>Choose lowest estimated cost</p>
+            </div>
+            
+            <div class="success-box">
+                <h3>5. Indexes Are Critical:</h3>
+                <p>Speed up selective queries dramatically</p>
+            </div>
+            
+            <div class="success-box">
+                <h3>6. Join Order Matters:</h3>
+                <p>Small results first usually better</p>
+            </div>
+            
+            <div class="success-box">
+                <h3>7. You Can Help:</h3>
+                <p>Write optimization-friendly queries</p>
+            </div>
+            
+            <div class="success-box">
+                <h3>8. EXPLAIN Is Your Friend:</h3>
+                <p>Use it to understand plans</p>
+            </div>
+        </div>
+
+        <!-- SLIDE 30 -->
+        <div class="slide">
+            <h1>Assignment/Homework</h1>
+            <h2>Practice Exercise</h2>
+            
+            <div class="info-box">
+                <h3>Instructions:</h3>
+                <ol>
+                    <li><strong>Take any 3 queries from last week's join assignment</strong></li>
+                    <li><strong>For each query:</strong>
+                        <ul>
+                            <li>Draw the query tree</li>
+                            <li>Identify possible execution plans (at least 2)</li>
+                            <li>Use given statistics to estimate costs</li>
+                            <li>Choose the best plan and justify why</li>
+                        </ul>
+                    </li>
+                    <li><strong>Use EXPLAIN</strong> on your database to see actual plan</li>
+                    <li><strong>Submit:</strong> Report with your analysis (2-3 pages)</li>
+                </ol>
+            </div>
+            
+            <div class="highlight-box">
+                <p><strong>Due:</strong> Next class session</p>
+            </div>
+            
+            <div class="warning-box">
+                <h3>Bonus Challenge:</h3>
+                <p>Create a single query to fix all data issues we identified in our tables!</p>
+            </div>
+        </div>
+
+        <!-- SLIDE 31 -->
+        <div class="slide">
+            <h1>Q&A and Summary</h1>
+            <h2>Questions to Consider</h2>
+            
+            <div class="info-box">
+                <h3>Discussion Questions:</h3>
+                <ul>
+                    <li>How does query processing relate to database performance?</li>
+                    <li>What role do indexes play in optimization?</li>
+                    <li>Why is the system catalog so important?</li>
+                    <li>How can you write better queries after understanding this?</li>
+                </ul>
+            </div>
+            
+            <div class="success-box">
+                <h3>Summary:</h3>
+                <p>Query processing transforms your SQL into efficient execution plans. Understanding this process helps you write better queries, design better databases, and troubleshoot performance issues.</p>
+            </div>
+            
+            <div class="highlight-box">
+                <h3>Next Week:</h3>
+                <p>We'll dive deeper into indexing strategies and physical database design!</p>
+            </div>
+            
+            <h2 style="text-align: center; margin-top: 50px; color: #1E88E5;">
+                Happy Querying!
+            </h2>
+        </div>
+
+        <!-- Navigation Controls -->
+        <div class="controls">
+            <button id="prevBtn" onclick="changeSlide(-1)">← Previous</button>
+            <span class="slide-counter">
+                <span id="currentSlide">1</span> / <span id="totalSlides">31</span>
+            </span>
+            <button id="nextBtn" onclick="changeSlide(1)">Next →</button>
+        </div>
+    </div>
+
+    <script>
+        let currentSlide = 1;
+        const slides = document.querySelectorAll('.slide');
+        const totalSlides = slides.length;
+        
+        document.getElementById('totalSlides').textContent = totalSlides;
+        
+        function showSlide(n) {
+            if (n > totalSlides) currentSlide = totalSlides;
+            if (n < 1) currentSlide = 1;
+            
+            slides.forEach(slide => slide.classList.remove('active'));
+            slides[currentSlide - 1].classList.add('active');
+            
+            document.getElementById('currentSlide').textContent = currentSlide;
+            
+            document.getElementById('prevBtn').disabled = currentSlide === 1;
+            document.getElementById('nextBtn').disabled = currentSlide === totalSlides;
+            
+            window.scrollTo(0, 0);
+        }
+        
+        function changeSlide(direction) {
+            currentSlide += direction;
+            showSlide(currentSlide);
+        }
+        
+        // Keyboard navigation
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft') changeSlide(-1);
+            if (e.key === 'ArrowRight') changeSlide(1);
+            if (e.key === 'Home') { currentSlide = 1; showSlide(currentSlide); }
+            if (e.key === 'End') { currentSlide = totalSlides; showSlide(currentSlide); }
+        });
+        
+        // Initialize
+        showSlide(currentSlide);
+    </script>
+</body>
+</html>
